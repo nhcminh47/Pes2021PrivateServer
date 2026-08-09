@@ -1,3 +1,6 @@
+import struct
+
+
 def get_command_id(decrypted_packet):
     """
     Parses the NclMio header to determine the Command ID based on Payload Length.

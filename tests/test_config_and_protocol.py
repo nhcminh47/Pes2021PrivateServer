@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 import server_config
 from server_tcp.main import create_server_list_response
+from server_tcp.utils import get_command_id
 from server_udp.stun_server import MAGIC_COOKIE, handle_stun_request
 
 
@@ -32,6 +33,14 @@ class StunTests(unittest.TestCase):
         response = handle_stun_request(request, ("100.100.20.31", 40000))
         self.assertEqual(struct.unpack(">H", response[:2])[0], 0x0101)
         self.assertEqual(response[8:20], transaction_id)
+
+
+class NclMioTests(unittest.TestCase):
+    def test_command_id_is_derived_from_big_endian_payload_length(self):
+        packet = struct.pack(">HHI", 0, 0x90, 1) + bytes(0x90)
+        command_id, payload_length = get_command_id(packet)
+        self.assertEqual(payload_length, 0x90)
+        self.assertEqual(command_id, 0x2EF4)
 
 
 if __name__ == "__main__":
