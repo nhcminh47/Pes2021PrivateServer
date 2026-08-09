@@ -65,6 +65,7 @@ def advertised_ipv4():
 
 BIND_HOST = os.getenv("BIND_HOST", "0.0.0.0")
 TCP_PORT = env_port("TCP_PORT", 10000)
+TCP_ADVERTISE_PORT = env_port("TCP_ADVERTISE_PORT", TCP_PORT)
 UDP_PORT = env_port("UDP_PORT", 5730)
 HTTP_PORT = env_port("HTTP_PORT", os.getenv("PORT", 5000))
 DB_PATH = os.getenv("DB_PATH", "pes2021.db")

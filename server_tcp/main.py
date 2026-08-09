@@ -5,7 +5,7 @@ import time
 import sqlite3
 import binascii
 import zlib
-from server_config import BIND_HOST, DB_PATH, TCP_PORT, UDP_PORT, advertised_ipv4
+from server_config import BIND_HOST, DB_PATH, TCP_ADVERTISE_PORT, TCP_PORT, UDP_PORT, advertised_ipv4
 from server_tcp.steam_auth import parse_steam_ticket, validate_steam_ticket, create_auth_response
 from server_tcp.nclmio import build_nclmio_packet
 from server_tcp.utils import get_command_id
@@ -101,16 +101,16 @@ def create_server_list_response(advertise_ip=None):
     # Using local IP for emulation
     # Pointing to 10000 as the main server now
     advertise_ip = advertise_ip or advertised_ipv4()
-    entry1 = create_server_entry(1, 1, advertise_ip, PORT)
+    entry1 = create_server_entry(1, 1, advertise_ip, TCP_ADVERTISE_PORT)
 
     # 2. Dummy Server 2
     entry2 = create_server_entry(2, 1, advertise_ip, UDP_PORT)
 
     # 3. Dummy Server 3
-    entry3 = create_server_entry(3, 1, advertise_ip, PORT)
+    entry3 = create_server_entry(3, 1, advertise_ip, TCP_ADVERTISE_PORT)
 
     # 4. Dummy Server 4
-    entry4 = create_server_entry(4, 1, advertise_ip, PORT)
+    entry4 = create_server_entry(4, 1, advertise_ip, TCP_ADVERTISE_PORT)
 
     # Total Payload: 128 bytes
     return entry1 + entry2 + entry3 + entry4
@@ -348,7 +348,7 @@ def handle_client(conn, addr):
 
 # --- Main Server Loop ---
 def start_server():
-    print(f"[*] Advertised IPv4: {advertised_ipv4()}")
+    print(f"[*] Advertised endpoint: {advertised_ipv4()}:{TCP_ADVERTISE_PORT}")
     server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     try:

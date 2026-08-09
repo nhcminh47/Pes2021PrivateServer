@@ -17,15 +17,16 @@ find the next protocol blocker.
 
 | Purpose | Transport | Default bind/port | Advertised or redirected |
 | --- | --- | --- | --- |
-| ConnectGate/auth/server list | TCP | `BIND_HOST:TCP_PORT` (`0.0.0.0:10000`) | server list uses `TAILSCALE_ADVERTISE_IP` |
+| ConnectGate/auth/server list | TCP | container `BIND_HOST:TCP_PORT` (`0.0.0.0:10000`) | host `TCP_ADVERTISE_PORT` (`5739`) maps to it and is encoded in the server list |
 | STUN binding | UDP | `BIND_HOST:UDP_PORT` (`0.0.0.0:5730`) | host mapping includes `pes21-x64-stun.cs.konami.net` |
 | Development HTTP API/health | TCP HTTP | `BIND_HOST:HTTP_PORT` (`0.0.0.0:5000`) | `/healthz`, `/api/system/maintenance`, `/api/myclub/userdata`, `/api/myclub/squad` |
 | Konami gate hostname | DNS/hosts | n/a | `pes21-x64-gate.cs.konami.net` -> server Tailscale IP |
 | Konami PC service hostname | DNS/hosts | n/a | `pes21-pc.konamionline.com` -> server Tailscale IP |
 
 The three hostnames above come from the current research setup, not a complete
-packet capture. The upstream README also mentions TCP 5739 and UDP 5730-5739 or
-3478, but the code only listens on TCP 10000, UDP 5730, and HTTP 5000. Capture
+packet capture. The upstream README also mentions UDP 5730-5739 or 3478, but
+the code only implements UDP 5730. Compose exposes the game's expected TCP
+5739 and maps it to the emulator's internal TCP 10000. Capture
 DNS plus TCP/UDP traffic from a real client before adding more mappings or ports.
 
 ## Server setup on Windows
@@ -35,7 +36,7 @@ DNS plus TCP/UDP traffic from a real client before adding more mappings or ports
 3. Copy `.env.example` to `.env` and replace the example address. Explicit
    `TAILSCALE_ADVERTISE_IP` is recommended because a container cannot reliably
    enumerate the Windows host's Tailscale adapter.
-4. Allow inbound TCP 10000, UDP 5730, and optionally TCP 5000 in Windows
+4. Allow inbound TCP 5739, UDP 5730, and optionally TCP 5000 in Windows
    Firewall for the Tailscale network profile.
 5. Start the stack with `docker compose up --build`.
 6. From the server PC, run:
@@ -84,11 +85,11 @@ the DNS cache. It does not alter the game executable.
 5. If both reach Friendly Match Lobby, create a room on A and try to join on B.
 6. Record the exact last successful screen, timestamp, client IPs, and server
    log lines. Do not treat reaching the main menu as proof of lobby/gameplay.
-7. If it fails, capture DNS, TCP 10000, UDP 5730, and any other new destination
+7. If it fails, capture DNS, TCP 5739, UDP 5730, and any other new destination
    with Wireshark. A useful display filter is:
 
    ```text
-   dns or tcp.port == 10000 or udp.port == 5730
+   dns or tcp.port == 5739 or udp.port == 5730
    ```
 
 8. Compare advertised addresses in decoded packets. Player endpoints should use
