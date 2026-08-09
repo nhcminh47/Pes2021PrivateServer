@@ -5,7 +5,7 @@ import time
 import sqlite3
 import binascii
 import zlib
-from server_config import BIND_HOST, DB_PATH, TCP_ADVERTISE_PORT, TCP_PORT, UDP_PORT, advertised_ipv4
+from server_config import BIND_HOST, DB_PATH, PROTOCOL_TRACE, TCP_ADVERTISE_PORT, TCP_PORT, UDP_PORT, advertised_ipv4
 from server_tcp.steam_auth import parse_steam_ticket, validate_steam_ticket, create_auth_response
 from server_tcp.nclmio import build_nclmio_packet
 from server_tcp.utils import get_command_id
@@ -203,10 +203,14 @@ def handle_client(conn, addr):
             # 128, which was previously misclassified as EULA.
             if cmd_id == 0x2EE4:
                 print("[TCP] Received Server List Request (0x2EE4)")
+                if PROTOCOL_TRACE:
+                    print(f"[TRACE] RX decrypted ({len(decrypted)}): {decrypted.hex()}")
                 svr_list_payload = create_server_list_response(advertised_ipv4())
                 compressed_payload = zlib.compress(svr_list_payload)
                 print(f"[TCP] Server List Compressed: {len(svr_list_payload)} -> {len(compressed_payload)} bytes")
                 nclmio_packet = build_nclmio_packet(0x2EE4, compressed_payload, seq_id)
+                if PROTOCOL_TRACE:
+                    print(f"[TRACE] TX decrypted ({len(nclmio_packet)}): {nclmio_packet.hex()}")
                 conn.sendall(xor_crypt(nclmio_packet))
                 print(f"[TX] Sent Server List ({len(nclmio_packet)} bytes)")
 
