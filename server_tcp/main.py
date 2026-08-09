@@ -195,6 +195,8 @@ def handle_client(conn, addr):
             # Fallback for State 5 (Auth) which might not follow standard length rule or we want to keep heuristic
             # But let's log the calculated ID
             print(f"[RX] {addr} | RawLen: {len(raw_data)} | HeaderLen: {payload_len} | CalcCMD: {hex(cmd_id) if cmd_id else 'None'} | Seq: {seq_id}")
+            if PROTOCOL_TRACE:
+                print(f"[TRACE] RX decrypted ({len(decrypted)}): {decrypted.hex()}")
 
             # --- State Machine Handling ---
 
@@ -203,8 +205,6 @@ def handle_client(conn, addr):
             # 128, which was previously misclassified as EULA.
             if cmd_id == 0x2EE4:
                 print("[TCP] Received Server List Request (0x2EE4)")
-                if PROTOCOL_TRACE:
-                    print(f"[TRACE] RX decrypted ({len(decrypted)}): {decrypted.hex()}")
                 svr_list_payload = create_server_list_response(advertised_ipv4())
                 compressed_payload = zlib.compress(svr_list_payload)
                 print(f"[TCP] Server List Compressed: {len(svr_list_payload)} -> {len(compressed_payload)} bytes")
@@ -313,6 +313,8 @@ def handle_client(conn, addr):
 
                 # 3. Encapsulate
                 nclmio_packet = build_nclmio_packet(0x2E04, mm_response, seq_id)
+                if PROTOCOL_TRACE:
+                    print(f"[TRACE] TX decrypted ({len(nclmio_packet)}): {nclmio_packet.hex()}")
 
                 encrypted_mm = xor_crypt(nclmio_packet)
                 conn.sendall(encrypted_mm)

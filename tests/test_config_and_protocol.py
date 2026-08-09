@@ -37,10 +37,16 @@ class StunTests(unittest.TestCase):
 
 class NclMioTests(unittest.TestCase):
     def test_command_id_is_derived_from_big_endian_payload_length(self):
-        packet = struct.pack(">HHI", 0, 0x90, 1) + bytes(0x90)
+        packet = struct.pack(">HHI", 0x90, 0xB0, 1) + bytes(0xB0)
         command_id, payload_length = get_command_id(packet)
         self.assertEqual(payload_length, 0x90)
         self.assertEqual(command_id, 0x2EF4)
+
+    def test_captured_0060_0080_header_is_matchmaking(self):
+        packet = bytes.fromhex("0060008000000001") + bytes(144)
+        command_id, payload_length = get_command_id(packet)
+        self.assertEqual(payload_length, 0x60)
+        self.assertEqual(command_id, 0x2E04)
 
 
 if __name__ == "__main__":
