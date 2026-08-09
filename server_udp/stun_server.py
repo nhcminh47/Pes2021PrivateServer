@@ -1,10 +1,11 @@
 import socket
 import struct
 import binascii
+from server_config import BIND_HOST, UDP_PORT
 
 # --- Configuration ---
-HOST = '0.0.0.0'
-PORT = 5730 # Standard PES UDP port range starts here
+HOST = BIND_HOST
+PORT = UDP_PORT
 MAGIC_COOKIE = 0x2112A442
 
 # --- STUN Protocol ---

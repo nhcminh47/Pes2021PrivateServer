@@ -1,7 +1,7 @@
 import sqlite3
 import os
 
-DB_PATH = 'pes2021.db'
+DB_PATH = os.getenv('DB_PATH', 'pes2021.db')
 SCHEMA_PATH = 'database/schema.sql'
 
 def init_db():
