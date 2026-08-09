@@ -41,7 +41,7 @@ def check_stun(host, port, timeout):
 def main():
     parser = argparse.ArgumentParser(description="Check PES emulator process reachability")
     parser.add_argument("--host", required=True, help="server Tailscale IP or hostname")
-    parser.add_argument("--tcp-port", type=int, default=5739)
+    parser.add_argument("--tcp-port", type=int, default=10000)
     parser.add_argument("--udp-port", type=int, default=5730)
     parser.add_argument("--http-port", type=int, default=5000)
     parser.add_argument("--timeout", type=float, default=3)
