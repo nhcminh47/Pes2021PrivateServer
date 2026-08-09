@@ -7,6 +7,13 @@ param(
     [switch]$Rollback
 )
 
+$ErrorActionPreference = "Stop"
+$identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+$principal = [Security.Principal.WindowsPrincipal]::new($identity)
+if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    throw "Run PowerShell as Administrator before changing the hosts file."
+}
+
 $hostsPath = Join-Path $env:SystemRoot "System32\drivers\etc\hosts"
 $begin = "# BEGIN PES2021-TAILSCALE"
 $end = "# END PES2021-TAILSCALE"
@@ -31,7 +38,36 @@ if (-not $Rollback) {
     $filtered.Add($end)
 }
 
-Set-Content -LiteralPath $hostsPath -Value $filtered -Encoding ascii
+$written = $false
+for ($attempt = 1; $attempt -le 5; $attempt++) {
+    try {
+        [System.IO.File]::WriteAllLines($hostsPath, $filtered, [System.Text.Encoding]::ASCII)
+        $written = $true
+        break
+    }
+    catch [System.IO.IOException] {
+        if ($attempt -eq 5) { throw }
+        Write-Warning "The hosts file is locked; retrying ($attempt/5)..."
+        Start-Sleep -Milliseconds 750
+    }
+}
+
+if (-not $written) { throw "The hosts file could not be written." }
+
+$saved = Get-Content -LiteralPath $hostsPath
+if ($Rollback) {
+    if ($saved -contains $begin -or $saved -contains $end) {
+        throw "Rollback verification failed: the managed hosts block is still present."
+    }
+}
+else {
+    foreach ($hostname in $hostnames) {
+        if ($saved -notcontains "$ServerIp`t$hostname") {
+            throw "Write verification failed for $hostname."
+        }
+    }
+}
+
 Clear-DnsClientCache
-if ($Rollback) { Write-Host "PES2021 hosts override removed." }
-else { Write-Host "PES2021 hostnames now point to $ServerIp. Run with -Rollback to undo." }
+if ($Rollback) { Write-Host "PES2021 hosts override removed and verified." }
+else { Write-Host "PES2021 hostnames now point to $ServerIp (verified). Run with -Rollback to undo." }
