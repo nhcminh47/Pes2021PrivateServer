@@ -7,7 +7,7 @@ import binascii
 import zlib
 from server_config import BIND_HOST, DB_PATH, PROTOCOL_TRACE, TCP_ADVERTISE_PORT, TCP_PORT, UDP_PORT, advertised_ipv4
 from server_tcp.steam_auth import parse_steam_ticket, validate_steam_ticket, create_auth_response
-from server_tcp.nclmio import build_nclmio_packet
+from server_tcp.nclmio import build_nclmio_packet, build_observed_nclmio_frame
 from server_tcp.utils import get_command_id
 
 # --- Configuration ---
@@ -302,17 +302,10 @@ def handle_client(conn, addr):
                 # Helper now returns 96 bytes by default.
                 mm_response = create_matchmaking_response(ip_to_inject)
 
-                # 2. Token Mirroring (First 8 bytes of PAYLOAD -> Response)
-                # 'decrypted' has 8-byte NclMio header at start.
-                # Mirror the payload token at +0x08.
-                request_token = decrypted[8:16]
-
-                response_mutable = bytearray(mm_response)
-                response_mutable[0:8] = request_token
-                mm_response = bytes(response_mutable)
-
-                # 3. Encapsulate
-                nclmio_packet = build_nclmio_packet(0x2E04, mm_response, seq_id)
+                # 2. Preserve the measured 16-byte session token and the
+                # 96-byte logical / 128-byte framed-body layout.
+                request_token = decrypted[8:24]
+                nclmio_packet = build_observed_nclmio_frame(mm_response, seq_id, request_token)
                 if PROTOCOL_TRACE:
                     print(f"[TRACE] TX decrypted ({len(nclmio_packet)}): {nclmio_packet.hex()}")
 

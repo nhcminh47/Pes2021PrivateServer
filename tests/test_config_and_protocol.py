@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 import server_config
 from server_tcp.main import create_server_list_response
+from server_tcp.nclmio import build_observed_nclmio_frame
 from server_tcp.utils import get_command_id
 from server_udp.stun_server import MAGIC_COOKIE, handle_stun_request
 
@@ -47,6 +48,13 @@ class NclMioTests(unittest.TestCase):
         command_id, payload_length = get_command_id(packet)
         self.assertEqual(payload_length, 0x60)
         self.assertEqual(command_id, 0x2E04)
+
+    def test_observed_frame_preserves_lengths_sequence_and_token(self):
+        token = bytes(range(16))
+        frame = build_observed_nclmio_frame(bytes(96), 7, token)
+        self.assertEqual(len(frame), 152)
+        self.assertEqual(frame[:8], bytes.fromhex("0060008000000007"))
+        self.assertEqual(frame[8:24], token)
 
 
 if __name__ == "__main__":
