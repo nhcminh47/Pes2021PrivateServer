@@ -198,9 +198,21 @@ def handle_client(conn, addr):
 
             # --- State Machine Handling ---
 
+            # STATE 6: CmdGetSvrList. Prefer the decoded command over packet-size
+            # heuristics: real clients send a 152-byte frame with payload length
+            # 128, which was previously misclassified as EULA.
+            if cmd_id == 0x2EE4:
+                print("[TCP] Received Server List Request (0x2EE4)")
+                svr_list_payload = create_server_list_response(advertised_ipv4())
+                compressed_payload = zlib.compress(svr_list_payload)
+                print(f"[TCP] Server List Compressed: {len(svr_list_payload)} -> {len(compressed_payload)} bytes")
+                nclmio_packet = build_nclmio_packet(0x2EE4, compressed_payload, seq_id)
+                conn.sendall(xor_crypt(nclmio_packet))
+                print(f"[TX] Sent Server List ({len(nclmio_packet)} bytes)")
+
             # STATE 5: CmdLobbyInit (Steam Ticket)
             # Heuristic: Large packet > 64 bytes, but not EULA size.
-            if len(decrypted) > 64 and len(decrypted) < 140:
+            elif cmd_id is None and len(decrypted) > 64 and len(decrypted) < 140:
                 print(f"[TCP] Received Potential Auth Ticket (Len: {len(decrypted)})")
 
                 # 1. Parse Packet (CmdLobbyInit)
@@ -237,7 +249,7 @@ def handle_client(conn, addr):
             # Usually around 144-152 bytes (request size)
             # Size check: 152 bytes (request) ^ 0x2E64 = 0x2EF4
             # OR Payload 144 bytes ^ 0x2E64 = 0x2EF4
-            elif len(decrypted) >= 140:
+            elif cmd_id == 0x2EF4:
                 print(f"[TCP] Received Potential EULA Request (Len: {len(decrypted)})")
 
                 # Token Mirroring Logic
