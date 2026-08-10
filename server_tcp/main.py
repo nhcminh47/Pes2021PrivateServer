@@ -5,14 +5,14 @@ import time
 import sqlite3
 import binascii
 import zlib
+from server_config import BIND_HOST, DB_PATH, PROTOCOL_TRACE, TCP_ADVERTISE_PORT, TCP_PORT, UDP_PORT, advertised_ipv4
 from server_tcp.steam_auth import parse_steam_ticket, validate_steam_ticket, create_auth_response
-from server_tcp.nclmio import build_nclmio_packet
+from server_tcp.nclmio import build_nclmio_packet, build_observed_nclmio_frame
 from server_tcp.utils import get_command_id
 
 # --- Configuration ---
-HOST = '0.0.0.0'
-PORT = 10000 # Changed to 10000 as per user request (Client connects here)
-DB_PATH = 'pes2021.db'
+HOST = BIND_HOST
+PORT = TCP_PORT
 
 # --- Crypto ---
 XOR_KEY = bytes([0x5B, 0x9F, 0x2E, 0x64])
@@ -92,7 +92,7 @@ def create_server_entry(server_id, server_type, ip_str, port):
 
     return payload + padding
 
-def create_server_list_response():
+def create_server_list_response(advertise_ip=None):
     """
     Generates the full 128-byte payload for CmdGetSvrList (0x2EE4).
     Contains 4 server entries.
@@ -100,16 +100,17 @@ def create_server_list_response():
     # 1. Real Server (ConnectGate / Game Server)
     # Using local IP for emulation
     # Pointing to 10000 as the main server now
-    entry1 = create_server_entry(1, 1, "127.0.0.1", 10000)
+    advertise_ip = advertise_ip or advertised_ipv4()
+    entry1 = create_server_entry(1, 1, advertise_ip, TCP_ADVERTISE_PORT)
 
     # 2. Dummy Server 2
-    entry2 = create_server_entry(2, 1, "127.0.0.1", 5739)
+    entry2 = create_server_entry(2, 1, advertise_ip, UDP_PORT)
 
     # 3. Dummy Server 3
-    entry3 = create_server_entry(3, 1, "127.0.0.1", 10000)
+    entry3 = create_server_entry(3, 1, advertise_ip, TCP_ADVERTISE_PORT)
 
     # 4. Dummy Server 4
-    entry4 = create_server_entry(4, 1, "127.0.0.1", 10000)
+    entry4 = create_server_entry(4, 1, advertise_ip, TCP_ADVERTISE_PORT)
 
     # Total Payload: 128 bytes
     return entry1 + entry2 + entry3 + entry4
@@ -194,12 +195,28 @@ def handle_client(conn, addr):
             # Fallback for State 5 (Auth) which might not follow standard length rule or we want to keep heuristic
             # But let's log the calculated ID
             print(f"[RX] {addr} | RawLen: {len(raw_data)} | HeaderLen: {payload_len} | CalcCMD: {hex(cmd_id) if cmd_id else 'None'} | Seq: {seq_id}")
+            if PROTOCOL_TRACE:
+                print(f"[TRACE] RX decrypted ({len(decrypted)}): {decrypted.hex()}")
 
             # --- State Machine Handling ---
 
+            # STATE 6: CmdGetSvrList. Prefer the decoded command over packet-size
+            # heuristics: real clients send a 152-byte frame with payload length
+            # 128, which was previously misclassified as EULA.
+            if cmd_id == 0x2EE4:
+                print("[TCP] Received Server List Request (0x2EE4)")
+                svr_list_payload = create_server_list_response(advertised_ipv4())
+                compressed_payload = zlib.compress(svr_list_payload)
+                print(f"[TCP] Server List Compressed: {len(svr_list_payload)} -> {len(compressed_payload)} bytes")
+                nclmio_packet = build_nclmio_packet(0x2EE4, compressed_payload, seq_id)
+                if PROTOCOL_TRACE:
+                    print(f"[TRACE] TX decrypted ({len(nclmio_packet)}): {nclmio_packet.hex()}")
+                conn.sendall(xor_crypt(nclmio_packet))
+                print(f"[TX] Sent Server List ({len(nclmio_packet)} bytes)")
+
             # STATE 5: CmdLobbyInit (Steam Ticket)
             # Heuristic: Large packet > 64 bytes, but not EULA size.
-            if len(decrypted) > 64 and len(decrypted) < 140:
+            elif cmd_id is None and len(decrypted) > 64 and len(decrypted) < 140:
                 print(f"[TCP] Received Potential Auth Ticket (Len: {len(decrypted)})")
 
                 # 1. Parse Packet (CmdLobbyInit)
@@ -218,7 +235,7 @@ def handle_client(conn, addr):
                         # 4. Send Success Response (CmdMatchmaking Response Logic is also used here usually)
                         # We use create_matchmaking_response which is basically 0x2E04 structure but 96 bytes
                         # NOTE: create_auth_response in steam_auth.py was making 64 bytes -> 0x2E24 (Error)
-                        auth_response = create_matchmaking_response(client_ctx["public_ip"] if client_ctx["public_ip"] else "127.0.0.1")
+                        auth_response = create_matchmaking_response(client_ctx["public_ip"] or advertised_ipv4())
 
                         # Encapsulate in NclMio packet structure (Header + Payload)
                         # Command ID 0x2E04 (CmdMatchmaking/Auth)
@@ -236,7 +253,7 @@ def handle_client(conn, addr):
             # Usually around 144-152 bytes (request size)
             # Size check: 152 bytes (request) ^ 0x2E64 = 0x2EF4
             # OR Payload 144 bytes ^ 0x2E64 = 0x2EF4
-            elif len(decrypted) >= 140:
+            elif cmd_id == 0x2EF4:
                 print(f"[TCP] Received Potential EULA Request (Len: {len(decrypted)})")
 
                 # Token Mirroring Logic
@@ -279,23 +296,18 @@ def handle_client(conn, addr):
                 # Len = 0x2E04 ^ 0x2E64 = 0x60 = 96 bytes.
                 # create_matchmaking_response currently makes 64 bytes. Let's pad it or update it.
 
-                ip_to_inject = client_ctx["public_ip"] if client_ctx["public_ip"] else "127.0.0.1"
+                ip_to_inject = client_ctx["public_ip"] or advertised_ipv4()
 
                 # 1. Prepare Payload (96 bytes suggested for 0x2E04)
                 # Helper now returns 96 bytes by default.
                 mm_response = create_matchmaking_response(ip_to_inject)
 
-                # 2. Token Mirroring (First 8 bytes of PAYLOAD -> Response)
-                # 'decrypted' has 8-byte NclMio header at start.
-                # Mirror the payload token at +0x08.
-                request_token = decrypted[8:16]
-
-                response_mutable = bytearray(mm_response)
-                response_mutable[0:8] = request_token
-                mm_response = bytes(response_mutable)
-
-                # 3. Encapsulate
-                nclmio_packet = build_nclmio_packet(0x2E04, mm_response, seq_id)
+                # 2. Preserve the measured 16-byte session token and the
+                # 96-byte logical / 128-byte framed-body layout.
+                request_token = decrypted[8:24]
+                nclmio_packet = build_observed_nclmio_frame(mm_response, seq_id, request_token)
+                if PROTOCOL_TRACE:
+                    print(f"[TRACE] TX decrypted ({len(nclmio_packet)}): {nclmio_packet.hex()}")
 
                 encrypted_mm = xor_crypt(nclmio_packet)
                 conn.sendall(encrypted_mm)
@@ -323,7 +335,7 @@ def handle_client(conn, addr):
                          print("[TCP] Failed to parse STUN IP")
 
                      # 2. Construct Server List Response (128 bytes)
-                     svr_list_payload = create_server_list_response()
+                     svr_list_payload = create_server_list_response(advertised_ipv4())
 
                      # 3. Compress with ZLIB (Required for 0x2EE4)
                      # Standard zlib.compress includes header and Adler32 footer.
@@ -347,6 +359,7 @@ def handle_client(conn, addr):
 
 # --- Main Server Loop ---
 def start_server():
+    print(f"[*] Advertised endpoint: {advertised_ipv4()}:{TCP_ADVERTISE_PORT}")
     server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     try:

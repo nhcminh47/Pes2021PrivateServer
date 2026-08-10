@@ -28,8 +28,18 @@ The project consists of three main components:
 
 ## Usage
 
-(Instructions to run each server component will be added here)
+For a Windows host and a private Tailscale group, copy `.env.example` to
+`.env`, set `TAILSCALE_ADVERTISE_IP` to the host's `100.x` address, then run:
+
+```powershell
+docker compose up --build
+python scripts/diagnose.py --host 100.x.y.z
+```
+
+See [TESTING_TAILSCALE.md](TESTING_TAILSCALE.md) for the two-PC flow, client
+hosts override and rollback, known endpoints, and current verification limits.
 
 ## License
 
-MIT
+The README inherited from upstream says MIT, but the repository currently has
+no LICENSE file. Confirm licensing with the upstream owner before redistribution.

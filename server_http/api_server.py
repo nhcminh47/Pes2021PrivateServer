@@ -1,9 +1,8 @@
 from flask import Flask, jsonify, request
 import sqlite3
-import os
+from server_config import BIND_HOST, DB_PATH, HTTP_PORT, advertised_ipv4
 
 app = Flask(__name__)
-DB_PATH = 'pes2021.db'
 
 def get_db_connection():
     conn = sqlite3.connect(DB_PATH)
@@ -20,6 +19,14 @@ def maintenance_check():
         "status": "online",
         "maintenance": False,
         "message": "Servers are operational."
+    })
+
+@app.route('/healthz', methods=['GET'])
+def healthcheck():
+    return jsonify({
+        "status": "ok",
+        "advertise_ip": advertised_ipv4(),
+        "note": "process health only; does not verify PES gameplay"
     })
 
 @app.route('/api/myclub/userdata', methods=['GET'])
@@ -76,5 +83,4 @@ def get_squad():
 
 if __name__ == '__main__':
     # Run on port 80 (requires sudo) or 5000 for dev
-    port = int(os.environ.get('PORT', 5000))
-    app.run(host='0.0.0.0', port=port)
+    app.run(host=BIND_HOST, port=HTTP_PORT)
